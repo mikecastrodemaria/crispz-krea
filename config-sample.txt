@@ -96,7 +96,7 @@
     "refine_tile_prompt": "",
 
     "checkpoints_dir": "",
-    "_checkpoints_extra_dir_help": "Optional SECOND checkpoints folder, merged into the same model list (e.g. a shared drive alongside your local one). Empty = only checkpoints_dir.",
+    "_checkpoints_extra_dir_help": "Optional SECOND checkpoints folder, merged into the same model list (e.g. a shared drive alongside your local one). Both folders are scanned recursively: a model in a subfolder is listed as 'ZIB/model.safetensors'. Empty = only checkpoints_dir.",
     "checkpoints_extra_dir": "",
     "loras_dir": "",
     "_loras_extra_dirs_help": "Extra LoRA folders merged with loras_dir (list, or 'a;b'). Same file name: loras_dir wins. The LoRA slots, the Asset Browser and the CivitAI enrichment all read the merged list.",
