@@ -170,24 +170,49 @@ from cz_esrgan import (  # noqa: E402,F401
 )
 
 
+def style_sample_filename(name):
+    """A style's thumbnail STEM, safe on every filesystem.
+
+    The legacy rule (lower-case, spaces and dashes -> '_') cannot be used on its own:
+    imported catalogs carry ':' and '&' in their names ("OF Anime & Manga: ..."), and ':'
+    is ILLEGAL in a Windows filename -- those styles could never have a preview, whatever
+    was dropped in styles/samples/. Anything outside [a-z0-9_] collapses to '_'.
+    Shared with tools/style_thumbs.py so the writer and the reader agree on one name.
+    """
+    out = "".join(c if (c.isalnum() or c == "_") else "_" for c in (name or "").lower())
+    while "__" in out:
+        out = out.replace("__", "_")
+    return out.strip("_")
+
+
 def _style_sample(name):
-    """Path of a style's thumbnail (styles/samples/<name>.jpg) or None."""
+    """Path of a style's thumbnail (styles/samples/<stem>.{jpg,png,webp}) or None.
+    The legacy Fooocus stem is tried FIRST so existing sample packs keep working."""
     try:
-        fn = name.lower().replace(" ", "_").replace("-", "_") + ".jpg"
-        p = os.path.join(HERE, "styles", "samples", fn)
-        return p if os.path.isfile(p) else None
+        base = os.path.join(HERE, "styles", "samples")
+        legacy = (name or "").lower().replace(" ", "_").replace("-", "_")
+        for stem in (legacy, style_sample_filename(name)):
+            for ext in (".jpg", ".png", ".webp"):
+                p = os.path.join(base, stem + ext)
+                if os.path.isfile(p):
+                    return p
     except Exception:
-        return None
+        pass
+    return None
 
 
-def _filter_styles(query, selected):
-    """Filters the style list by search. Keeps the styles already ticked."""
-    q = (query or "").strip().lower()
-    matches = [n for n in STYLES if q in n.lower()] if q else list(STYLES)
-    selected = [s for s in (selected or []) if s in STYLES]
-    # choices = the results + the ticked styles (so the selection is not lost)
-    choices = list(dict.fromkeys(matches + selected))
-    return gr.update(choices=choices, value=selected)
+def _style_category_choices():
+    """The category filter's choices: "All" + one entry per category, with its count."""
+    return ([(f"All categories ({len(STYLES)})", "")]
+            + [(f"{cat} ({n})", cat) for cat, n in cz_prompt.style_categories()])
+
+
+def _filter_styles(query, category, selected):
+    """Rebuilds the style list: the ticked styles first, then the ones matching the
+    category + the search. Only the CHOICES are sent back -- the value is the browser's:
+    this also runs on every tick, and echoing a value read a moment ago would undo a
+    second tick made in the meantime."""
+    return gr.update(choices=cz_prompt.style_choices(query, category, selected))
 
 
 # _seed_rng / list_wildcards / _apply_wildcards / _pick_styles / _apply_styles -> cz_prompt.py
@@ -3996,13 +4021,21 @@ def build_ui():
                     with gr.Tab("Styles"):
                         style_search = gr.Textbox(show_label=False, container=False,
                                                   placeholder="Search styles... (e.g. anime, cinematic, sai)")
+                        style_category = gr.Dropdown(
+                            _style_category_choices(), value="", show_label=False,
+                            container=False, elem_id="cz_style_category")
                         style_random = gr.Checkbox(
                             value=False, label="Random style each image",
                             info="Each render picks a random style from the selected ones "
                                  "(or from ALL styles if none selected).")
-                        gr.Markdown("*Hover a style to preview it.*")
-                        styles = gr.CheckboxGroup(list(STYLES), value=CONFIG.get("default_styles", []),
-                                                  label="Styles (combinable)", elem_id="cz_styles")
+                        gr.Markdown("*Ticked styles move to the top. Hover a style to see "
+                                    "its full name and preview.*")
+                        _default_styles = [s for s in (CONFIG.get("default_styles") or [])
+                                           if s in STYLES]
+                        styles = gr.CheckboxGroup(
+                            cz_prompt.style_choices(selected=_default_styles),
+                            value=_default_styles,
+                            label="Styles (combinable)", elem_id="cz_styles")
 
                     with gr.Tab("Prompt AI"):
                         gr.Markdown("### Caption model (Auto-describe)")
@@ -4384,7 +4417,10 @@ def build_ui():
               .then(_ui_set_force_ratio, [force_ratio_cb, aspect], None)
         force_ratio_cb.change(_ui_set_force_ratio, [force_ratio_cb, aspect], None)
         performance.change(_set_performance, [performance], [gen_steps, guidance])
-        style_search.change(_filter_styles, [style_search, styles], [styles])
+        # The same rebuild on a search, a category change and a tick (ticked styles first).
+        for _ev in (style_search.change, style_category.change, styles.change):
+            _ev(_filter_styles, [style_search, style_category, styles], [styles],
+                show_progress="hidden")
 
         # Actions
         hf_token_save_btn.click(_save_hf_token, [hf_token_tb], [hf_token_tb, hf_token_status])
