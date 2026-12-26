@@ -30,6 +30,7 @@ from PIL import Image
 
 import cz_core
 from cz_core import (
+    split_dir_spec,
     CONFIG, HERE, DEVICE, DTYPE,
     DEFAULT_TILE, DEFAULT_OVERLAP, DEFAULT_REFINE_TILE, DEFAULT_REFINE_OVERLAP,
     _prefs, _is_single_file, _log, _dbg,
@@ -113,19 +114,8 @@ LORAS_DIR = (os.environ.get("LORAS_DIR") or _prefs.get("loras_dir")
 
 
 def _split_dirs(spec):
-    """Folder list from a JSON list or from an 'a;b' string (os.pathsep or ';')."""
-    if not spec:
-        return []
-    if isinstance(spec, str):
-        parts = [p for chunk in spec.split(os.pathsep) for p in chunk.split(";")]
-    else:
-        parts = list(spec)
-    out = []
-    for p in parts:
-        p = str(p or "").strip()
-        if p and p not in out:
-            out.append(p)
-    return out
+    """Folder list from a JSON list or from an 'a;b' string (see cz_core.split_dir_spec)."""
+    return split_dir_spec(spec)
 
 
 # EXTRA LoRA folders (e.g. the Civitai library shared with other tools): env

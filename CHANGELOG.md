@@ -3,6 +3,12 @@
 All notable changes to crispz-krea. One versioned entry per feature.
 The app version lives in `cz_core.py` (`APP_VERSION`) and is shown in the browser tab title.
 
+## Unreleased — extra LoRA folders: Windows drive colons kept under Linux
+
+- A Linux run cut `X:/a;Y:/b` into `X`, `/a`, `Y`, `/b`. One rule now, `cz_core.split_dir_spec`
+  (ported from crispz-klein), for the app and the CivitAI batch: `;` and the POSIX `:` separate, a
+  drive colon never does. It also turns the CI green again.
+
 ## Unreleased — torch 2.10 (cu128) in the lock
 
 - **`requirements-lock.txt` moves to torch 2.10.0, torchvision 0.25.0 and torchaudio 2.10.0**,

@@ -26,29 +26,13 @@ import time
 import argparse
 
 import cz_core
-from cz_core import CONFIG, _prefs, HERE
+from cz_core import CONFIG, _prefs, HERE, split_dir_spec
 import cz_civitai
 
 _EXTS = (".safetensors", ".ckpt", ".pt", ".sft")
 _BATCH_CFG = CONFIG.get("civitai_batch") if isinstance(CONFIG.get("civitai_batch"), dict) else {}
 DEFAULT_SLEEP = float(_BATCH_CFG.get("sleep", 0.5))
 DEFAULT_CHECK_UPDATES = bool(_BATCH_CFG.get("check_updates", True))
-
-
-def _split_dirs(spec):
-    """Folder list from a JSON list or from an 'a;b' string (os.pathsep or ';'), without
-    duplicates. Same rule as cz_pipeline._split_dirs, repeated here on purpose: importing
-    cz_pipeline would pull torch in and cost seconds at every launch of this script."""
-    if not spec:
-        return []
-    parts = ([p for chunk in spec.split(os.pathsep) for p in chunk.split(";")]
-             if isinstance(spec, str) else list(spec))
-    out = []
-    for p in parts:
-        p = str(p or "").strip()
-        if p and p not in out:
-            out.append(p)
-    return out
 
 
 def resolve_dirs(loras_dir=None, checkpoints_dir=None):
@@ -71,14 +55,14 @@ def resolve_dirs(loras_dir=None, checkpoints_dir=None):
                 or os.path.join(HERE, default))
         extra = (os.environ[env_extra] if env_extra in os.environ
                  else (_prefs.get(pref_extra) or CONFIG.get(pref_extra)))
-        return [main] + _split_dirs(extra)
+        return [main] + split_dir_spec(extra)
 
     loras = _folders(loras_dir, "LORAS_DIR", "loras_dir", "loras_dir",
                      "LORAS_EXTRA_DIRS", "loras_extra_dirs", "loras")
     cks = _folders(checkpoints_dir, "CHECKPOINTS_DIR", "checkpoints_dir", "checkpoints_dir",
                    "CHECKPOINTS_EXTRA_DIR", "checkpoints_extra_dir", "checkpoints")
-    return ([os.path.abspath(d) for d in _split_dirs(loras)],
-            [os.path.abspath(c) for c in _split_dirs(cks)])
+    return ([os.path.abspath(d) for d in split_dir_spec(loras)],
+            [os.path.abspath(c) for c in split_dir_spec(cks)])
 
 
 def _list_safetensors(dirs):

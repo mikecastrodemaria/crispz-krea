@@ -109,10 +109,7 @@ def _env(**kw):
 def test_resolve_dirs_includes_the_extra_lora_folders():
     """The defect that made the batch silent: a library outside the app folder.
 
-    The spec is built from os.pathsep BECAUSE _split_dirs splits on it, and it is ';' on
-    Windows but ':' on Linux. A Windows spec ("Y:/Lib/Lora;Z:/autre") therefore shatters on
-    a runner -- each drive letter becomes a folder of its own, 5 instead of 3 -- which is
-    how this test passed on the machine it was written on and failed on the five CIs.
+    The spec uses os.pathsep, ';' on Windows and ':' on Linux: split_dir_spec takes both.
     """
     main, extra = (("X:/L", ["Y:/Lib/Lora", "Z:/autre"]) if os.name == "nt"
                    else ("/L", ["/Lib/Lora", "/autre"]))
