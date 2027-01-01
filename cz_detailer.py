@@ -266,7 +266,8 @@ def _detail_regions(image, boxes, prompt, seed, steps, denoise, kind,
         return image, 0
     boxes = sorted(boxes, key=lambda b: (b[2] - b[0]) * (b[3] - b[1]), reverse=True)[:max_n]
     out = image.convert("RGB")
-    pipe = cz_pipeline.get_pipe("img2img")
+    cz_pipeline.get_pipe("img2img")   # ensure it is loaded; no reference kept, _refine_whole
+    # fetches the current pipe itself (holding one here would pin it across a downgrade)
     done = 0
     for i, b in enumerate(boxes):
         if (b[2] - b[0]) < min_size or (b[3] - b[1]) < min_size:
@@ -290,7 +291,7 @@ def _detail_regions(image, boxes, prompt, seed, steps, denoise, kind,
             # After the upscale, torch's cache could hold the whole card: the pass
             # failed on "CUDA error: out of memory". We empty it and retry once.
             ref = cz_pipeline.retry_on_oom(f"detailer {kind} {i + 1}", cz_pipeline._refine_whole,
-                                           pipe, work, denoise, int(steps), prompt or "", seed)
+                                           work, denoise, int(steps), prompt or "", seed)
         except Exception as e:
             _log(f"detailer: refine failed on {kind} {i + 1} ({e})")
             if cz_pipeline.is_oom(e):

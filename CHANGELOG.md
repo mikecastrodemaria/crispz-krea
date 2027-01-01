@@ -18,6 +18,25 @@ The app version lives in `cz_core.py` (`APP_VERSION`) and is shown in the browse
   the same.
 - An existing install keeps its torch until its dependencies are updated.
 
+## Unreleased — OOM cascade on the emergency offload switch fixed (ported from crispz-zimage)
+
+- When the VRAM guard fired mid-render and switched offload 'none' -> 'model', the old
+  pipeline could stay pinned and the reload stacked a second copy next to it -> OOM. In
+  CPython a pipe passed as an ARGUMENT stays referenced by the caller's frame and by the
+  `_gpu_serial` wrapper's `*args` for the whole call, so no callee-side cleanup could
+  release it. `_refine_whole` and `_refine_tiled` now take no pipe argument: each
+  attempt/tile fetches the current one itself via `get_pipe("img2img")` (a dict hit when
+  nothing changed). The detailer and the A/B tool follow; a regression test pins the
+  signatures.
+- Wedged-context hardening: after a hard "CUDA error: out of memory" (the raw driver
+  form) every CUDA call fails, `torch.cuda.empty_cache()` included - `free_vram` and
+  `retry_on_oom` now treat freeing as best-effort, and the second hard failure raises a
+  clear "restart crispz-krea" message naming the likely cause.
+- OOM diagnostics: the "another process is using X GB of VRAM" warning now also fires the
+  moment an OOM is caught, not only before a pipeline load - a process that grabs the GPU
+  mid-session (another crispz instance, ComfyUI, Ollama) was invisible. Where the
+  `gpu_busy_warn_gb` guard was missing, it arrives with this port.
+
 ## Unreleased — Vision Mix: a real merge (no more "image 1, image 2") + ✎ directives
 
 - **Compose instruction hardened** (2026-12-24, whole family): the default now tells

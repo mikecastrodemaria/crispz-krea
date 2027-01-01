@@ -114,20 +114,20 @@ def main():
 
     if a.ckpt:
         P.set_zimage_transformer(a.ckpt)
-    pipe = P.load_pipe()
+    P.load_pipe()   # the refine helpers fetch the pipe themselves (no reference kept)
     tile = P._pick_refine_tile(img.width, img.height, a.overlap)
     print(f"tile picked by the auto-tiling: {tile}")
 
     runs = []
     if "A" in want:
         runs.append(("A_whole_image", lambda: P._refine_whole(
-            pipe, img, a.denoise, a.steps, a.prompt, a.seed)))
+            img, a.denoise, a.steps, a.prompt, a.seed)))
     if "B" in want:
         runs.append((f"B_tiled{tile}_guards", lambda: P._refine_tiled(
-            pipe, img, a.denoise, a.steps, a.prompt, a.seed, tile, a.overlap)))
+            img, a.denoise, a.steps, a.prompt, a.seed, tile, a.overlap)))
     if "C" in want:
         runs.append((f"C_tiled{tile}_no_guards", lambda: _tiled_unguarded(
-            pipe, img, a.denoise, a.steps, a.prompt, a.seed, tile, a.overlap)))
+            img, a.denoise, a.steps, a.prompt, a.seed, tile, a.overlap)))
 
     for name, fn in runs:
         t0 = time.time()
@@ -147,12 +147,12 @@ def main():
           "there, the guard rails are doing their job.")
 
 
-def _tiled_unguarded(pipe, image, denoise, steps, prompt, seed, tile, overlap):
+def _tiled_unguarded(image, denoise, steps, prompt, seed, tile, overlap):
     """_refine_tiled with both guard rails NEUTRALISED (the global prompt, the raw denoise)."""
     saved_prompt, saved_cap = P._TILE_PROMPT, P._TILE_DENOISE_CAP
     P._TILE_PROMPT, P._TILE_DENOISE_CAP = "global", 0.0
     try:
-        return P._refine_tiled(pipe, image, denoise, steps, prompt, seed, tile, overlap)
+        return P._refine_tiled(image, denoise, steps, prompt, seed, tile, overlap)
     finally:
         P._TILE_PROMPT, P._TILE_DENOISE_CAP = saved_prompt, saved_cap
 
