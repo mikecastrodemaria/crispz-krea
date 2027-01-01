@@ -1481,7 +1481,7 @@ def _gallery_delete(path, output_dir, sort="Newest", filt=""):
 # ----------------------------------------------------------------------------
 # Asset Browser (SPA + reindex + thumbnails + delete) -> cz_assetbrowser.py.
 from cz_assetbrowser import (_ab_get, _ab_resolve_dir, ab_reindex, ab_open_fast,  # noqa: E402,F401
-                             ab_build_catalog, delete_asset, rebuild_thumbs,
+                             ab_build_catalog, ab_ensure, delete_asset, rebuild_thumbs,
                              register_output_dir)
 
 
@@ -1527,13 +1527,20 @@ def _ui_ab_reindex(output_dir, thumb_size, quality, blur, gen_thumbs):
 
 
 def _ui_gallery_open(output_dir):
-    """INSTANT opening: writes index.html and opens the tab right away, then (re)indexes
-    (the manifest + the thumbnails) in the background. The SPA loads the existing manifest
-    immediately and refreshes itself once the new index is ready."""
+    """INSTANT opening. With the incremental hook live (asset_browser.enabled) and an
+    existing index, NO reindex runs: on_image_saved has kept the manifests current and
+    a rescan of the whole output folder would be pure cost (the Fooocus2026 behavior).
+    The full background reindex only runs when the index is missing or the hook is off
+    - there it is the only thing that builds the data."""
     _allow_runtime_path(output_dir)
     try:
-        idx = ab_open_fast(output_dir, _ab_get("thumbnail_size"), _ab_get("thumbnail_quality"),
-                           bool(_ab_get("blur_thumbnails")), bool(_ab_get("generate_thumbnails")))
+        live = bool(_ab_get("enabled")) and os.path.isfile(
+            os.path.join(_ab_resolve_dir(output_dir), "_index", "days.json"))
+        if live:
+            idx = ab_ensure(output_dir, bool(_ab_get("blur_thumbnails")))
+        else:
+            idx = ab_open_fast(output_dir, _ab_get("thumbnail_size"), _ab_get("thumbnail_quality"),
+                               bool(_ab_get("blur_thumbnails")), bool(_ab_get("generate_thumbnails")))
     except Exception as e:
         return f"Gallery open failed: {e}", ""
     # The LoRAs / Models catalogue (Asset Browser tabs), built in the background.
@@ -1544,7 +1551,9 @@ def _ui_gallery_open(output_dir):
     except Exception as e:
         _dbg(f"catalog build spawn failed: {e}")
     url = "/gradio_api/file=" + os.path.abspath(idx).replace("\\", "/")
-    return "Opening Asset Browser in a new tab (indexing in background)...", url
+    msg = ("Opening Asset Browser (live index, no rescan)..." if live else
+           "Opening Asset Browser in a new tab (indexing in background)...")
+    return msg, url
 
 
 def _asset_focus_url(kind, name):
@@ -4318,7 +4327,41 @@ def build_ui():
                             ab_open_btn = gr.Button("\U0001F5BC️ Open Asset Browser",
                                                     variant="primary", size="sm")
                             ab_reindex_btn = gr.Button("Rebuild ALL thumbnails (force)", size="sm")
-                        ab_open_link = gr.HTML("")
+                        # A DIRECT link, rendered at build time (the Fooocus2026 way):
+                        # with the incremental hook on (asset_browser.enabled) the index
+                        # is always current, so one plain click opens the SPA with no
+                        # server round-trip and no reindex. The button still covers a
+                        # changed output folder and the disabled case. On the first boot
+                        # after enabling (no days.json yet) the one-off backfill runs in
+                        # the background; after that the hook keeps the index live.
+                        _ab_static = ""
+                        if _ab_get("enabled"):
+                            try:
+                                _ab_out = _ab_resolve_dir(DEFAULT_OUTPUT_DIR)
+                                if os.path.isfile(os.path.join(_ab_out, "_index", "days.json")):
+                                    _ab_idx = ab_ensure(DEFAULT_OUTPUT_DIR,
+                                                        bool(_ab_get("blur_thumbnails")))
+                                else:
+                                    _ab_idx = ab_open_fast(
+                                        DEFAULT_OUTPUT_DIR, _ab_get("thumbnail_size"),
+                                        _ab_get("thumbnail_quality"),
+                                        bool(_ab_get("blur_thumbnails")),
+                                        bool(_ab_get("generate_thumbnails")))
+                                _ab_static = (
+                                    '<a href="/gradio_api/file='
+                                    + os.path.abspath(_ab_idx).replace("\\", "/")
+                                    + '" target="_blank" style="display:inline-block;'
+                                    + 'padding:8px 14px;background:#3b4356;color:#fff;'
+                                    + 'border-radius:6px;text-decoration:none;">'
+                                    + '\U0001F5BC\uFE0F Open Asset Browser</a>')
+                                threading.Thread(
+                                    target=ab_build_catalog,
+                                    args=(DEFAULT_OUTPUT_DIR, cz_pipeline._lora_dirs(),
+                                          cz_pipeline._checkpoint_dirs()),
+                                    daemon=True).start()
+                            except Exception as e:
+                                _dbg(f"asset-browser direct link failed: {e}")
+                        ab_open_link = gr.HTML(_ab_static)
                         ab_status = gr.Markdown("")
 
                     with gr.Tab("Advanced"):

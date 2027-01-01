@@ -429,12 +429,11 @@ def ab_reindex(output_dir, thumb_size=256, quality=85, blur=False, gen_thumbs=Tr
     return len(entries), os.path.join(d, "index.html"), len(jobs)
 
 
-def ab_open_fast(output_dir, thumb_size=256, quality=85, blur=False, gen_thumbs=True):
-    """An INSTANT opening: it writes index.html only (immediately) and launches the full
-    (re)building of the manifest + the thumbnails in the background. Returns the path of
-    index.html without waiting for the indexing. The SPA loads the existing manifest right
-    away (when there is one) and retries/refreshes while the index is rebuilt -> no
-    latency on the click (as in Fooocus)."""
+def ab_ensure(output_dir, blur=False):
+    """Writes the SPA + a stub manifest, and NOTHING else - no reindex. Enough once the
+    incremental hook (on_image_saved) runs: the day manifests and days.json are always
+    current, so the page is a plain static link away (the Fooocus2026 behavior).
+    Returns the path of index.html."""
     d = _ab_resolve_dir(output_dir)
     os.makedirs(d, exist_ok=True)
     _write_text_if_changed(os.path.join(d, "index.html"), _render_spa())
@@ -450,11 +449,20 @@ def ab_open_fast(output_dir, thumb_size=256, quality=85, blur=False, gen_thumbs=
                  "generated": "", "images": []}))
         except Exception as e:
             _dbg(f"stub manifest failed: {e}")
+    return os.path.join(d, "index.html")
+
+
+def ab_open_fast(output_dir, thumb_size=256, quality=85, blur=False, gen_thumbs=True):
+    """ab_ensure (an INSTANT opening) + the full (re)building of the manifest and the
+    thumbnails in the background. Returns the path of index.html without waiting for
+    the indexing. The SPA loads the existing manifest right away (when there is one)
+    and retries/refreshes while the index is rebuilt -> no latency on the click."""
+    idx = ab_ensure(output_dir, blur)
     threading.Thread(
         target=lambda: ab_reindex(output_dir, thumb_size, quality, blur, gen_thumbs,
                                   background_thumbs=True),
         daemon=True).start()
-    return os.path.join(d, "index.html")
+    return idx
 
 
 def on_image_saved(image_path, output_dir=None, meta=None):
